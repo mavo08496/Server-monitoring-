@@ -1,0 +1,618 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Server Monitor</title>
+<style>
+@import url('https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600;700&display=swap');
+
+:root {
+  --bg: #0b0f0d;
+  --panel: #101613;
+  --line: #22302a;
+  --text: #d7e5dd;
+  --muted: #6f8a7d;
+  --ok: #43e08a;
+  --warn: #f2b53c;
+  --crit: #ef5b5b;
+  --real: #5cc9f5;
+}
+
+* { box-sizing: border-box; margin: 0; padding: 0; }
+
+body {
+  background: var(--bg);
+  color: var(--text);
+  font-family: 'IBM Plex Mono', monospace;
+  min-height: 100vh;
+  background-image:
+    linear-gradient(rgba(67, 224, 138, 0.03) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(67, 224, 138, 0.03) 1px, transparent 1px);
+  background-size: 28px 28px;
+}
+
+.topbar {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 18px 28px;
+  border-bottom: 1px solid var(--line);
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.topbar-left { display: flex; align-items: center; gap: 12px; }
+
+.topbar h1 {
+  font-size: 15px;
+  letter-spacing: 0.12em;
+  font-weight: 600;
+  color: var(--text);
+}
+
+.sim-badge {
+  font-size: 10px;
+  letter-spacing: 0.08em;
+  color: var(--muted);
+  border: 1px solid var(--line);
+  padding: 3px 8px;
+}
+
+.dot {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: var(--muted);
+  box-shadow: 0 0 0 rgba(67, 224, 138, 0);
+  transition: background 0.4s, box-shadow 0.4s;
+}
+
+.dot.online { background: var(--ok); box-shadow: 0 0 10px var(--ok); }
+.dot.offline { background: var(--crit); box-shadow: 0 0 10px var(--crit); }
+
+.topbar-right {
+  font-size: 13px;
+  color: var(--muted);
+  display: flex;
+  gap: 8px;
+  align-items: center;
+}
+
+.divider { color: var(--line); }
+
+.toggle-offline {
+  font-family: inherit;
+  font-size: 11px;
+  color: var(--muted);
+  background: transparent;
+  border: 1px solid var(--line);
+  padding: 4px 10px;
+  cursor: pointer;
+  letter-spacing: 0.05em;
+}
+.toggle-offline:hover { border-color: var(--muted); color: var(--text); }
+
+.grid {
+  display: grid;
+  grid-template-columns: 1.3fr 1fr;
+  gap: 20px;
+  padding: 24px 28px 40px;
+  max-width: 1100px;
+  margin: 0 auto;
+}
+
+.panel {
+  background: var(--panel);
+  border: 1px solid var(--line);
+  padding: 22px 24px;
+}
+
+.panel h2 {
+  font-size: 11px;
+  letter-spacing: 0.1em;
+  color: var(--muted);
+  font-weight: 600;
+  margin-bottom: 4px;
+}
+
+.panel .subhead {
+  font-size: 10px;
+  color: var(--muted);
+  margin-bottom: 16px;
+}
+
+.metric-panel { display: flex; flex-direction: column; gap: 20px; }
+
+.metric-row {
+  display: grid;
+  grid-template-columns: 56px 1fr 56px;
+  align-items: center;
+  gap: 14px;
+}
+
+.metric-label {
+  font-size: 12px;
+  color: var(--muted);
+  letter-spacing: 0.08em;
+}
+
+.bar {
+  height: 10px;
+  background: #0e1512;
+  border: 1px solid var(--line);
+  overflow: hidden;
+}
+
+.bar-fill {
+  height: 100%;
+  width: 0%;
+  background: var(--ok);
+  transition: width 0.6s ease, background 0.6s ease;
+}
+
+.bar-fill.warn { background: var(--warn); }
+.bar-fill.crit { background: var(--crit); }
+.bar-fill.real { background: var(--real); }
+
+.metric-value {
+  font-size: 14px;
+  font-weight: 600;
+  text-align: right;
+}
+
+.stat-panel {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 20px;
+  align-content: start;
+}
+
+.stat { display: flex; flex-direction: column; gap: 6px; }
+
+.stat-label {
+  font-size: 10px;
+  letter-spacing: 0.1em;
+  color: var(--muted);
+}
+
+.stat-value {
+  font-size: 16px;
+  font-weight: 600;
+}
+
+.history-panel { grid-column: 1 / 2; }
+
+#history-chart {
+  width: 100%;
+  display: block;
+}
+
+.legend {
+  display: flex;
+  gap: 16px;
+  margin-top: 10px;
+  font-size: 11px;
+  color: var(--muted);
+}
+.legend span { display: flex; align-items: center; gap: 6px; }
+.swatch { width: 10px; height: 10px; display: inline-block; }
+
+.alerts-panel { grid-column: 2 / 3; }
+
+#alerts-list {
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  max-height: 260px;
+  overflow-y: auto;
+}
+
+#alerts-list li {
+  font-size: 12px;
+  padding: 8px 10px;
+  border-left: 3px solid var(--muted);
+  background: #0e1512;
+  display: flex;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+#alerts-list li.warning { border-color: var(--warn); color: var(--warn); }
+#alerts-list li.critical { border-color: var(--crit); color: var(--crit); }
+.alert-empty { color: var(--muted) !important; border-color: var(--line) !important; }
+
+.alert-time { color: var(--muted); white-space: nowrap; }
+
+.xray-panel { grid-column: 1 / 3; border-color: var(--real); }
+.xray-panel h2 { color: var(--real); }
+
+.xray-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+  gap: 16px 24px;
+}
+
+.xray-item { display: flex; flex-direction: column; gap: 6px; }
+.xray-label { font-size: 10px; letter-spacing: 0.08em; color: var(--muted); }
+.xray-value { font-size: 14px; font-weight: 600; color: var(--real); }
+.xray-value.unsupported { color: var(--muted); font-weight: 400; font-style: italic; }
+
+footer {
+  text-align: center;
+  font-size: 11px;
+  color: var(--muted);
+  padding: 0 28px 30px;
+}
+
+@media (max-width: 800px) {
+  .grid { grid-template-columns: 1fr; }
+  .history-panel, .alerts-panel, .xray-panel { grid-column: 1 / 2; }
+}
+</style>
+</head>
+<body>
+
+  <header class="topbar">
+    <div class="topbar-left">
+      <span class="dot" id="status-dot"></span>
+      <h1>SERVER MONITOR</h1>
+      <span class="sim-badge">SIMULATED SERVER DATA</span>
+    </div>
+    <div class="topbar-right">
+      <button class="toggle-offline" id="toggle-offline">Force Offline</button>
+      <span id="status-text">CONNECTING…</span>
+      <span class="divider">/</span>
+      <span id="clock">--:--:--</span>
+    </div>
+  </header>
+
+  <main class="grid">
+
+    <section class="panel metric-panel">
+      <h2>SIMULATED SERVER LOAD</h2>
+      <div class="metric-row">
+        <span class="metric-label">CPU</span>
+        <div class="bar"><div class="bar-fill" id="cpu-fill"></div></div>
+        <span class="metric-value" id="cpu-value">--%</span>
+      </div>
+      <div class="metric-row">
+        <span class="metric-label">RAM</span>
+        <div class="bar"><div class="bar-fill" id="ram-fill"></div></div>
+        <span class="metric-value" id="ram-value">--%</span>
+      </div>
+      <div class="metric-row">
+        <span class="metric-label">DISK</span>
+        <div class="bar"><div class="bar-fill" id="disk-fill"></div></div>
+        <span class="metric-value" id="disk-value">--%</span>
+      </div>
+    </section>
+
+    <section class="panel stat-panel">
+      <div class="stat">
+        <span class="stat-label">NETWORK ↓</span>
+        <span class="stat-value" id="net-recv">-- KB/s</span>
+      </div>
+      <div class="stat">
+        <span class="stat-label">NETWORK ↑</span>
+        <span class="stat-value" id="net-sent">-- KB/s</span>
+      </div>
+      <div class="stat">
+        <span class="stat-label">UPTIME</span>
+        <span class="stat-value" id="uptime">--</span>
+      </div>
+      <div class="stat">
+        <span class="stat-label">LAST UPDATE</span>
+        <span class="stat-value" id="last-update">--</span>
+      </div>
+    </section>
+
+    <section class="panel history-panel">
+      <h2>CPU / RAM — LAST 50 READINGS (SIMULATED)</h2>
+      <canvas id="history-chart" height="140"></canvas>
+      <div class="legend">
+        <span><i class="swatch" style="background:#43e08a"></i>CPU</span>
+        <span><i class="swatch" style="background:#f2b53c"></i>RAM</span>
+      </div>
+    </section>
+
+    <section class="panel alerts-panel">
+      <h2>ALERTS</h2>
+      <ul id="alerts-list">
+        <li class="alert-empty">No alerts yet — system nominal.</li>
+      </ul>
+    </section>
+
+    <section class="panel xray-panel">
+      <h2>DEVICE X-RAY — REAL DATA (LIMITED)</h2>
+      <div class="subhead">Pulled live from this browser's own APIs about THIS device. Not simulated — but a browser can only see what it's allowed to see, so this is a limited slice, not a full OS-level readout.</div>
+      <div class="xray-grid" id="xray-grid"></div>
+    </section>
+
+  </main>
+
+  <footer>Single-file demo · server panel is simulated in-browser · x-ray panel is real but browser-limited · refreshes every 5s</footer>
+
+<script>
+/* ============================================================
+   monitor.js — SIMULATED server metrics (random walk)
+   ============================================================ */
+
+const THRESHOLDS = { cpuWarn: 80, ramWarn: 85, diskCrit: 90 };
+const HISTORY_LIMIT = 50;
+const REFRESH_MS = 5000;
+
+const state = {
+  cpu: 32, ram: 48, disk: 61,
+  netSent: 120, netRecv: 340,
+  bootTime: Date.now() - (2 * 86400 + 4 * 3600 + 12 * 60) * 1000,
+  forcedOffline: false,
+  history: [],
+  alerts: []
+};
+
+function clamp(v, min, max) { return Math.max(min, Math.min(max, v)); }
+
+function randomWalk(value, volatility, min, max) {
+  const delta = (Math.random() - 0.5) * volatility;
+  const spike = Math.random() < 0.04 ? (Math.random() * volatility * 3) : 0;
+  return clamp(value + delta + spike, min, max);
+}
+
+function formatBytes(n) {
+  const units = ['B', 'KB', 'MB', 'GB'];
+  let i = 0;
+  while (n >= 1024 && i < units.length - 1) { n /= 1024; i++; }
+  return n.toFixed(1) + ' ' + units[i];
+}
+
+function uptimeString() {
+  const seconds = Math.floor((Date.now() - state.bootTime) / 1000);
+  const days = Math.floor(seconds / 86400);
+  const hours = Math.floor((seconds % 86400) / 3600);
+  const mins = Math.floor((seconds % 3600) / 60);
+  return `${days} Days ${hours} Hours ${mins} Min`;
+}
+
+function collectMetrics() {
+  if (state.forcedOffline) {
+    return {
+      timestamp: new Date().toISOString(),
+      cpu: 0, ram: 0, disk: state.disk,
+      netSent: 0, netRecv: 0,
+      uptime: uptimeString(),
+      status: 'OFFLINE',
+      alerts: [{ level: 'critical', message: 'Server appears to be offline' }]
+    };
+  }
+
+  state.cpu = randomWalk(state.cpu, 8, 4, 99);
+  state.ram = randomWalk(state.ram, 4, 15, 97);
+  state.disk = randomWalk(state.disk, 0.3, 20, 99);
+  state.netSent = clamp(randomWalk(state.netSent, 60, 0, 2000), 0, 5000);
+  state.netRecv = clamp(randomWalk(state.netRecv, 90, 0, 3000), 0, 6000);
+
+  const alerts = [];
+  if (state.cpu > THRESHOLDS.cpuWarn) alerts.push({ level: 'warning', message: `CPU usage high: ${state.cpu.toFixed(0)}%` });
+  if (state.ram > THRESHOLDS.ramWarn) alerts.push({ level: 'warning', message: `RAM usage high: ${state.ram.toFixed(0)}%` });
+  if (state.disk > THRESHOLDS.diskCrit) alerts.push({ level: 'critical', message: `Disk usage critical: ${state.disk.toFixed(0)}%` });
+
+  return {
+    timestamp: new Date().toISOString(),
+    cpu: state.cpu, ram: state.ram, disk: state.disk,
+    netSent: state.netSent, netRecv: state.netRecv,
+    uptime: uptimeString(),
+    status: 'ONLINE',
+    alerts
+  };
+}
+
+/* ============================================================
+   xray.js — REAL device data via browser APIs (limited scope)
+   Every value here is genuinely queried from this device/browser.
+   Anything the browser refuses to expose is shown as "unsupported"
+   rather than faked.
+   ============================================================ */
+
+function xrayItem(label, value, unsupported = false) {
+  return `<div class="xray-item">
+    <span class="xray-label">${label}</span>
+    <span class="xray-value${unsupported ? ' unsupported' : ''}">${value}</span>
+  </div>`;
+}
+
+async function collectXray() {
+  const items = [];
+
+  // CPU logical cores — real
+  items.push(xrayItem('LOGICAL CPU CORES', navigator.hardwareConcurrency ? navigator.hardwareConcurrency : 'unsupported', !navigator.hardwareConcurrency));
+
+  // Approx device RAM — real, Chromium only
+  items.push(xrayItem('DEVICE MEMORY (approx)', navigator.deviceMemory ? navigator.deviceMemory + ' GB' : 'unsupported', !navigator.deviceMemory));
+
+  // JS heap usage — real, but only for THIS page, not system RAM
+  if (performance.memory) {
+    const used = (performance.memory.usedJSHeapSize / 1048576).toFixed(1);
+    const limit = (performance.memory.jsHeapSizeLimit / 1048576).toFixed(0);
+    items.push(xrayItem('PAGE JS HEAP', `${used} / ${limit} MB`));
+  } else {
+    items.push(xrayItem('PAGE JS HEAP', 'unsupported', true));
+  }
+
+  // Storage quota — real, site-scoped not full disk
+  try {
+    if (navigator.storage && navigator.storage.estimate) {
+      const est = await navigator.storage.estimate();
+      const usedMB = (est.usage / 1048576).toFixed(1);
+      const quotaMB = (est.quota / 1048576).toFixed(0);
+      items.push(xrayItem('SITE STORAGE USED', `${usedMB} / ${quotaMB} MB`));
+    } else {
+      items.push(xrayItem('SITE STORAGE USED', 'unsupported', true));
+    }
+  } catch (e) {
+    items.push(xrayItem('SITE STORAGE USED', 'unsupported', true));
+  }
+
+  // Network connection info — real, Chromium only
+  const conn = navigator.connection || navigator.mozConnection || navigator.webkitConnection;
+  if (conn) {
+    items.push(xrayItem('CONNECTION TYPE', conn.effectiveType || 'unknown'));
+    items.push(xrayItem('DOWNLINK', conn.downlink ? conn.downlink + ' Mbps' : 'unknown'));
+    items.push(xrayItem('ROUND-TRIP TIME', conn.rtt !== undefined ? conn.rtt + ' ms' : 'unknown'));
+  } else {
+    items.push(xrayItem('CONNECTION INFO', 'unsupported', true));
+  }
+
+  // Online status — real
+  items.push(xrayItem('NETWORK STATUS', navigator.onLine ? 'ONLINE' : 'OFFLINE'));
+
+  // Battery — real, deprecated in some browsers
+  try {
+    if (navigator.getBattery) {
+      const battery = await navigator.getBattery();
+      items.push(xrayItem('BATTERY', `${Math.round(battery.level * 100)}% ${battery.charging ? '(charging)' : ''}`));
+    } else {
+      items.push(xrayItem('BATTERY', 'unsupported', true));
+    }
+  } catch (e) {
+    items.push(xrayItem('BATTERY', 'unsupported', true));
+  }
+
+  // Screen — real
+  items.push(xrayItem('SCREEN', `${screen.width}×${screen.height} @${window.devicePixelRatio}x`));
+
+  // Platform — real
+  items.push(xrayItem('PLATFORM', navigator.platform || 'unknown'));
+
+  // Timezone — real
+  items.push(xrayItem('TIMEZONE', Intl.DateTimeFormat().resolvedOptions().timeZone));
+
+  el('xray-grid').innerHTML = items.join('');
+}
+
+/* ============================================================
+   app.js
+   ============================================================ */
+
+const el = (id) => document.getElementById(id);
+
+function setBar(fillEl, valueEl, pct, warnAt, critAt) {
+  fillEl.style.width = Math.min(pct, 100) + '%';
+  fillEl.classList.remove('warn', 'crit');
+  if (pct >= critAt) fillEl.classList.add('crit');
+  else if (pct >= warnAt) fillEl.classList.add('warn');
+  valueEl.textContent = pct.toFixed(0) + '%';
+}
+
+function updateStatus(status) {
+  const dot = el('status-dot');
+  const text = el('status-text');
+  dot.classList.remove('online', 'offline');
+  if (status === 'ONLINE') {
+    dot.classList.add('online');
+    text.textContent = 'ONLINE';
+  } else {
+    dot.classList.add('offline');
+    text.textContent = 'OFFLINE';
+  }
+}
+
+function updateClock() {
+  el('clock').textContent = new Date().toLocaleTimeString();
+}
+
+function renderAlerts(alerts) {
+  if (!alerts || alerts.length === 0) return;
+  const list = el('alerts-list');
+  list.querySelectorAll('.alert-empty').forEach((n) => n.remove());
+  alerts.forEach((a) => {
+    const li = document.createElement('li');
+    li.className = a.level;
+    const now = new Date().toLocaleTimeString();
+    li.innerHTML = `<span>${a.message}</span><span class="alert-time">${now}</span>`;
+    list.prepend(li);
+  });
+  while (list.children.length > 20) list.removeChild(list.lastChild);
+}
+
+function drawChart(rows) {
+  const canvas = el('history-chart');
+  const ctx = canvas.getContext('2d');
+  const dpr = window.devicePixelRatio || 1;
+  const w = canvas.clientWidth;
+  const h = canvas.clientHeight || 140;
+  canvas.width = w * dpr;
+  canvas.height = h * dpr;
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  ctx.clearRect(0, 0, w, h);
+  if (!rows || rows.length === 0) return;
+
+  const pad = 10;
+  const plotW = w - pad * 2;
+  const plotH = h - pad * 2;
+  const step = plotW / Math.max(rows.length - 1, 1);
+
+  ctx.strokeStyle = 'rgba(215,229,221,0.08)';
+  ctx.lineWidth = 1;
+  for (let i = 0; i <= 4; i++) {
+    const y = pad + (plotH / 4) * i;
+    ctx.beginPath();
+    ctx.moveTo(pad, y);
+    ctx.lineTo(w - pad, y);
+    ctx.stroke();
+  }
+
+  const plotLine = (key, color) => {
+    ctx.strokeStyle = color;
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    rows.forEach((row, i) => {
+      const x = pad + i * step;
+      const y = pad + plotH - (row[key] / 100) * plotH;
+      if (i === 0) ctx.moveTo(x, y);
+      else ctx.lineTo(x, y);
+    });
+    ctx.stroke();
+  };
+
+  plotLine('cpu', '#43e08a');
+  plotLine('ram', '#f2b53c');
+}
+
+function tick() {
+  const data = collectMetrics();
+
+  setBar(el('cpu-fill'), el('cpu-value'), data.cpu, 80, 95);
+  setBar(el('ram-fill'), el('ram-value'), data.ram, 85, 95);
+  setBar(el('disk-fill'), el('disk-value'), data.disk, 75, 90);
+
+  el('net-recv').textContent = formatBytes(data.netRecv * 1024) + '/s';
+  el('net-sent').textContent = formatBytes(data.netSent * 1024) + '/s';
+  el('uptime').textContent = data.uptime;
+  el('last-update').textContent = new Date(data.timestamp).toLocaleTimeString();
+
+  updateStatus(data.status);
+  renderAlerts(data.alerts);
+
+  state.history.push({ cpu: data.cpu, ram: data.ram });
+  if (state.history.length > HISTORY_LIMIT) state.history.shift();
+  drawChart(state.history);
+}
+
+el('toggle-offline').addEventListener('click', () => {
+  state.forcedOffline = !state.forcedOffline;
+  el('toggle-offline').textContent = state.forcedOffline ? 'Force Online' : 'Force Offline';
+  tick();
+});
+
+tick();
+collectXray();
+setInterval(tick, REFRESH_MS);
+setInterval(collectXray, REFRESH_MS * 3);
+setInterval(updateClock, 1000);
+updateClock();
+</script>
+</body>
+</html>
+
